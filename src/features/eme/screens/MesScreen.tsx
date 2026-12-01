@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { SalesLineChart } from "../components/SalesLineChart";
 import { useEme } from "../eme.store";
-import { businessDate, money } from "../eme.format";
+import { businessDate, money, timeOf } from "../eme.format";
 import { localTotal, SHIPPING_PRODUCT_ID } from "../eme.menu";
-import type { Order, Payment } from "../eme.types";
+import type { Courier, Order, Payment } from "../eme.types";
 
 // Igual que el "Mes" de Joker: selector de mes, total y ganancia, semanas
 // desplegables con sus dias y, abajo, el grafico historico por mes.
@@ -28,32 +28,28 @@ function dayTotals(year: number, month: number, orders: Order[], now: Date, fiel
 
 const PAYMENT_LABELS: Record<Payment, string> = { efectivo: "Efectivo", tarjeta: "POS", transferencia: "Transferencia", cuenta: "Cuenta corriente" };
 
-// Desglose de un dia (01/12/2026): con que se pago y que se vendio. Mismos pedidos
-// que cuentan en el total del dia (entregados) y sin el costo de envio.
-function dayDetail(year: number, month: number, day: number, orders: Order[]) {
-  const byPayment = new Map<Payment, number>();
-  const products = new Map<string, number>();
-  let count = 0;
-  for (const order of orders) {
-    const created = businessDate(order.createdAt);
-    if (order.status !== "entregado" || created.getFullYear() !== year || created.getMonth() !== month || created.getDate() !== day) continue;
-    count += 1;
-    byPayment.set(order.payment, (byPayment.get(order.payment) ?? 0) + localTotal(order));
-    for (const line of order.lines) {
-      if (line.productId === SHIPPING_PRODUCT_ID) continue;
-      const name = line.baseName ?? line.name;
-      products.set(name, (products.get(name) ?? 0) + line.qty);
-    }
+// Pedidos de un dia (01/12/2026): uno por uno, para ver quien pidio, que llevo,
+// como pago y quien lo llevo. Mismos pedidos que cuentan en el total del dia
+// (entregados), del primero al ultimo.
+function dayOrders(year: number, month: number, day: number, orders: Order[]) {
+  return orders
+    .filter((order) => {
+      const created = businessDate(order.createdAt);
+      return order.status === "entregado" && created.getFullYear() === year && created.getMonth() === month && created.getDate() === day;
+    })
+    .sort((x, y) => x.createdAt.localeCompare(y.createdAt));
+}
+
+function kindLabel(order: Order, couriers: Courier[]) {
+  if (order.kind === "delivery") {
+    const courier = couriers.find((item) => item.id === order.courierId);
+    return "Delivery" + (courier ? " · " + courier.name : "");
   }
-  return {
-    count,
-    payments: [...byPayment.entries()].sort((a, b) => b[1] - a[1]),
-    products: [...products.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  };
+  return order.kind === "retiro" ? "Retira en el local" : "Salón" + (order.table ? " · mesa " + order.table : "");
 }
 
 export function MesScreen() {
-  const { orders } = useEme();
+  const { orders, couriers } = useEme();
   const [openDay, setOpenDay] = useState<string | null>(null);
   const now = businessDate(); // dia comercial (corte 3 am)
   const [year, setYear] = useState(now.getFullYear());
@@ -154,7 +150,7 @@ export function MesScreen() {
                   {week.days.map((item) => {
                     const dayKey = year + "-" + month + "-" + item.day;
                     const dayOpen = openDay === dayKey;
-                    const detail = dayOpen ? dayDetail(year, month, item.day, orders) : null;
+                    const detail = dayOpen ? dayOrders(year, month, item.day, orders) : null;
                     return [
                       <tr
                         key={item.day}
@@ -173,22 +169,40 @@ export function MesScreen() {
                         <tr key={item.day + "-detail"} className="day-detail">
                           <td colSpan={4}>
                             <p className="hint">
-                              {detail.count} {detail.count === 1 ? "pedido" : "pedidos"}
+                              {detail.length} {detail.length === 1 ? "pedido" : "pedidos"}
                             </p>
-                            <h4>Cómo se pagó</h4>
-                            {detail.payments.map(([payment, amount]) => (
-                              <div key={payment} className="day-line">
-                                <span>{PAYMENT_LABELS[payment] ?? payment}</span>
-                                <b>{money(amount)}</b>
-                              </div>
-                            ))}
-                            <h4>Qué se vendió</h4>
-                            {detail.products.map(([name, qty]) => (
-                              <div key={name} className="day-line">
-                                <span>{name}</span>
-                                <b>{qty}</b>
-                              </div>
-                            ))}
+                            {detail.map((order) => {
+                              const shipping = order.total - localTotal(order);
+                              return (
+                                <div key={order.id} className="day-order">
+                                  <div className="day-order-head">
+                                    <b>
+                                      #{order.number} · {timeOf(order.createdAt)}
+                                    </b>
+                                    <span>{order.clientName || "Sin nombre"}</span>
+                                    <b>{money(localTotal(order))}</b>
+                                  </div>
+                                  <ul className="day-order-lines">
+                                    {order.lines
+                                      .filter((line) => line.productId !== SHIPPING_PRODUCT_ID)
+                                      .map((line, index) => (
+                                        <li key={index}>
+                                          <b>{line.qty} ×</b> {line.name}
+                                          {line.removed && line.removed.length > 0 ? <small> · SIN {line.removed.join(", ")}</small> : null}
+                                          {line.note ? <small> · {line.note}</small> : null}
+                                        </li>
+                                      ))}
+                                  </ul>
+                                  <p className="hint">
+                                    {PAYMENT_LABELS[order.payment] ?? order.payment} · {kindLabel(order, couriers)}
+                                    {order.kind === "delivery" && order.address ? " · " + order.address : ""}
+                                    {order.phone ? " · " + order.phone : ""}
+                                    {shipping > 0 ? " · envío " + money(shipping) : ""}
+                                  </p>
+                                  {order.note ? <p className="hint">Nota: {order.note}</p> : null}
+                                </div>
+                              );
+                            })}
                           </td>
                         </tr>
                       )
