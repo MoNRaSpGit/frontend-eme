@@ -2,8 +2,8 @@ import { useState } from "react";
 import { SalesLineChart } from "../components/SalesLineChart";
 import { useEme } from "../eme.store";
 import { businessDate, money } from "../eme.format";
-import { localTotal } from "../eme.menu";
-import type { Order } from "../eme.types";
+import { localTotal, SHIPPING_PRODUCT_ID } from "../eme.menu";
+import type { Order, Payment } from "../eme.types";
 
 // Igual que el "Mes" de Joker: selector de mes, total y ganancia, semanas
 // desplegables con sus dias y, abajo, el grafico historico por mes.
@@ -26,8 +26,35 @@ function dayTotals(year: number, month: number, orders: Order[], now: Date, fiel
   return totals;
 }
 
+const PAYMENT_LABELS: Record<Payment, string> = { efectivo: "Efectivo", tarjeta: "POS", transferencia: "Transferencia", cuenta: "Cuenta corriente" };
+
+// Desglose de un dia (01/12/2026): con que se pago y que se vendio. Mismos pedidos
+// que cuentan en el total del dia (entregados) y sin el costo de envio.
+function dayDetail(year: number, month: number, day: number, orders: Order[]) {
+  const byPayment = new Map<Payment, number>();
+  const products = new Map<string, number>();
+  let count = 0;
+  for (const order of orders) {
+    const created = businessDate(order.createdAt);
+    if (order.status !== "entregado" || created.getFullYear() !== year || created.getMonth() !== month || created.getDate() !== day) continue;
+    count += 1;
+    byPayment.set(order.payment, (byPayment.get(order.payment) ?? 0) + localTotal(order));
+    for (const line of order.lines) {
+      if (line.productId === SHIPPING_PRODUCT_ID) continue;
+      const name = line.baseName ?? line.name;
+      products.set(name, (products.get(name) ?? 0) + line.qty);
+    }
+  }
+  return {
+    count,
+    payments: [...byPayment.entries()].sort((a, b) => b[1] - a[1]),
+    products: [...products.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  };
+}
+
 export function MesScreen() {
   const { orders } = useEme();
+  const [openDay, setOpenDay] = useState<string | null>(null);
   const now = businessDate(); // dia comercial (corte 3 am)
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
@@ -124,14 +151,49 @@ export function MesScreen() {
                   </tr>
                 </thead>
                 <tbody>
-                  {week.days.map((item) => (
-                    <tr key={item.day} className={item.total === 0 ? "empty-row" : ""}>
-                      <td>{item.weekday}</td>
-                      <td>{item.date}</td>
-                      <td className="num">{money(item.total)}</td>
-                      <td className="num ok">{item.total > 0 ? money(item.profit) : "-"}</td>
-                    </tr>
-                  ))}
+                  {week.days.map((item) => {
+                    const dayKey = year + "-" + month + "-" + item.day;
+                    const dayOpen = openDay === dayKey;
+                    const detail = dayOpen ? dayDetail(year, month, item.day, orders) : null;
+                    return [
+                      <tr
+                        key={item.day}
+                        className={(item.total === 0 ? "empty-row" : "day-row") + (dayOpen ? " day-open" : "")}
+                        onClick={item.total === 0 ? undefined : () => setOpenDay(dayOpen ? null : dayKey)}
+                      >
+                        <td>
+                          {item.total === 0 ? "" : dayOpen ? "▾ " : "▸ "}
+                          {item.weekday}
+                        </td>
+                        <td>{item.date}</td>
+                        <td className="num">{money(item.total)}</td>
+                        <td className="num ok">{item.total > 0 ? money(item.profit) : "-"}</td>
+                      </tr>,
+                      detail && (
+                        <tr key={item.day + "-detail"} className="day-detail">
+                          <td colSpan={4}>
+                            <p className="hint">
+                              {detail.count} {detail.count === 1 ? "pedido" : "pedidos"}
+                            </p>
+                            <h4>Cómo se pagó</h4>
+                            {detail.payments.map(([payment, amount]) => (
+                              <div key={payment} className="day-line">
+                                <span>{PAYMENT_LABELS[payment] ?? payment}</span>
+                                <b>{money(amount)}</b>
+                              </div>
+                            ))}
+                            <h4>Qué se vendió</h4>
+                            {detail.products.map(([name, qty]) => (
+                              <div key={name} className="day-line">
+                                <span>{name}</span>
+                                <b>{qty}</b>
+                              </div>
+                            ))}
+                          </td>
+                        </tr>
+                      )
+                    ];
+                  })}
                 </tbody>
               </table>
             )}

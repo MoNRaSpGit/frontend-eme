@@ -5,19 +5,21 @@ import { MesScreen } from "./screens/MesScreen";
 import { NuevoPedidoScreen } from "./screens/NuevoPedidoScreen";
 import { PedidosScreen } from "./screens/PedidosScreen";
 import { ProductosScreen } from "./screens/ProductosScreen";
+import { StockScreen } from "./screens/StockScreen";
 import { SyncBadge } from "./components/SyncBadge";
 import { PrinterSettings } from "./components/PrinterSettings";
 import { trackActivity } from "../../shared/state/activityLog";
 import { useEme } from "./eme.store";
 import { ACCOUNTS_ENABLED } from "./eme.features";
 
-type Tab = "pedidos" | "nuevo" | "cuenta" | "productos" | "mes";
+type Tab = "pedidos" | "nuevo" | "cuenta" | "productos" | "stock" | "mes";
 
 const ALL_TABS: { id: Tab; icon: string; label: string }[] = [
   { id: "nuevo", icon: "➕", label: "Nuevo pedido" },
   { id: "pedidos", icon: "📋", label: "Pedidos" },
   { id: "cuenta", icon: "📒", label: "Cuenta corriente" },
   { id: "productos", icon: "🍔", label: "Productos" },
+  { id: "stock", icon: "🥤", label: "Stock" },
   { id: "mes", icon: "📈", label: "Mes" }
 ];
 // Cuenta corriente oculta mientras ACCOUNTS_ENABLED sea false (ver eme.features.ts).
@@ -68,6 +70,7 @@ export function CajaPage({ onLogout }: { onLogout?: () => void }) {
           {tab === "nuevo" && <NuevoPedidoScreen onCreated={() => setTab("pedidos")} />}
           {ACCOUNTS_ENABLED && tab === "cuenta" && <CuentaCorrienteScreen />}
           {tab === "productos" && <ProductosScreen />}
+          {tab === "stock" && <StockScreen />}
           {tab === "mes" && <MesScreen />}
         </div>
         <nav className="sidebar">

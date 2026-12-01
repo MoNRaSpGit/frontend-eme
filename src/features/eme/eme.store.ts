@@ -194,6 +194,12 @@ export function addCategory(name: string) {
   if (name.trim()) void write("/eme/categories", "POST", { name: name.trim() });
 }
 
+// Stock de bebidas (01/12/2026): la clienta cuenta y fija cuantas hay.
+export async function setStock(productId: string, qty: number): Promise<boolean> {
+  trackActivity("accion", "Stock de bebida editado");
+  return (await write("/eme/stock/" + encodeURIComponent(productId), "PUT", { qty })) !== null;
+}
+
 // Pedidos (19/11/2026): pasar un pedido en preparacion a mostrador o delivery.
 export function setOrderKind(id: string, kind: "retiro" | "delivery") {
   trackActivity("accion", kind === "delivery" ? "Pedido pasado a delivery" : "Pedido pasado a mostrador");

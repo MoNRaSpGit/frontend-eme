@@ -46,6 +46,8 @@ export type EmeState = {
   categories?: string[];
   // Caja (19/11/2026): turno abierto, con caja inicial y gastos.
   register?: Register | null;
+  // Stock de bebidas (01/12/2026): cuantas quedan por producto (puede ser negativo).
+  stock?: Record<string, number>;
 };
 
 export type RegisterExpense = { id: number; description: string; amount: number; createdAt: string };

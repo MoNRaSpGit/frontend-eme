@@ -422,3 +422,21 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .shipping-options { display: flex; gap: 6px; flex-wrap: wrap; }
 .finalize-total { display: flex; justify-content: space-between; align-items: baseline; margin: 12px 0 4px; font-size: 16px; }
 .finalize-total b { font-size: 24px; }
+
+/* Mes: desglose del dia al tocar la fila (01/12/2026) */
+.mes-table .day-row { cursor: pointer; }
+.mes-table .day-row:hover, .mes-table .day-open { background: rgba(217, 119, 74, 0.08); }
+.mes-table .day-detail td { background: var(--card); padding: 10px 14px 14px; }
+.day-detail h4 { color: var(--accent-2); font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; margin: 12px 0 4px; }
+.day-line { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+
+/* Stock de bebidas (01/12/2026) */
+.stock-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+.stock-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 6px; justify-items: start; align-content: start; }
+.stock-card.zero { border-color: #d9a54a; }
+.stock-card.bad { border-color: var(--bad); }
+.stock-name { font-size: 14px; line-height: 1.25; }
+.stock-qty { font-size: 34px; font-weight: 800; line-height: 1; }
+.stock-card.zero .stock-qty { color: #d9a54a; }
+.stock-card.bad .stock-qty { color: var(--bad); }
+.stock-input { width: 100%; font-size: 24px; padding: 8px 10px; }
