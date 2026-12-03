@@ -2,7 +2,7 @@ import { useState } from "react";
 import { SalesLineChart } from "../components/SalesLineChart";
 import { useEme } from "../eme.store";
 import { businessDate, money, timeOf } from "../eme.format";
-import { localTotal, SHIPPING_PRODUCT_ID, SURCHARGE_PRODUCT_ID } from "../eme.menu";
+import { DISCOUNT_PRODUCT_ID, isSpecialLine, localTotal, SURCHARGE_PRODUCT_ID } from "../eme.menu";
 import type { Courier, Order, Payment } from "../eme.types";
 
 // Igual que el "Mes" de Joker: selector de mes, total y ganancia, semanas
@@ -49,6 +49,10 @@ function dayOrders(year: number, month: number, day: number, orders: Order[]) {
 
 function surchargeOf(order: Order) {
   return order.lines.filter((line) => line.productId === SURCHARGE_PRODUCT_ID).reduce((sum, line) => sum + line.price * line.qty, 0);
+}
+
+function discountOf(order: Order) {
+  return -order.lines.filter((line) => line.productId === DISCOUNT_PRODUCT_ID).reduce((sum, line) => sum + line.price * line.qty, 0);
 }
 
 function kindLabel(order: Order, couriers: Courier[]) {
@@ -195,7 +199,7 @@ export function MesScreen() {
                                   </div>
                                   <ul className="day-order-lines">
                                     {order.lines
-                                      .filter((line) => line.productId !== SHIPPING_PRODUCT_ID && line.productId !== SURCHARGE_PRODUCT_ID)
+                                      .filter((line) => !isSpecialLine(line))
                                       .map((line, index) => (
                                         <li key={index}>
                                           <b>{line.qty} ×</b> {line.name}
@@ -206,6 +210,7 @@ export function MesScreen() {
                                   </ul>
                                   <p className="hint">
                                     {STATUS_TEXT[order.status] ?? order.status} · {PAYMENT_LABELS[order.payment] ?? order.payment}
+                                    {discountOf(order) > 0 ? " · descuento " + money(discountOf(order)) : ""}
                                     {surchargeOf(order) > 0 ? " (recargo " + money(surchargeOf(order)) + ")" : ""} · {kindLabel(order, couriers)}
                                     {order.kind === "delivery" && order.address ? " · " + order.address : ""}
                                     {order.phone ? " · " + order.phone : ""}

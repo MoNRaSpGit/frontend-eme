@@ -249,7 +249,8 @@ export async function renderClienteTicketPng(order: Order): Promise<string> {
   // El costo de envio no va con los productos: tiene su renglon arriba del total.
   const shippingLine = order.lines.find((line) => line.productId === "envio");
   const surchargeLine = order.lines.find((line) => line.productId === "recargo");
-  const productLines = order.lines.filter((item) => item.productId !== "envio" && item.productId !== "recargo");
+  const discountLineItem = order.lines.find((line) => line.productId === "descuento");
+  const productLines = order.lines.filter((item) => item.productId !== "envio" && item.productId !== "recargo" && item.productId !== "descuento");
   for (const line of productLines) {
     ctx.font = `600 20px ${FONT}`;
     const price = money(line.price * line.qty);
@@ -291,16 +292,24 @@ export async function renderClienteTicketPng(order: Order): Promise<string> {
     });
   }
   // Recargo de tarjeta (02/12/2026): subtotal de productos y el recargo, arriba del envio.
-  if (surchargeLine) {
+  // 03/12/2026: + descuento (negativo), antes del recargo.
+  if (surchargeLine || discountLineItem) {
     y += 16;
     rule(1);
     y += 30;
     text("Subtotal", left + 40, 20, 700);
     text(money(productLines.reduce((sum, line) => sum + line.price * line.qty, 0)), right - 4, 20, 700, "right");
-    y += 30;
-    drawIcon(ctx, "card", left + 6, y - 22, 26);
-    text(surchargeLine.name, left + 40, 20, 700);
-    text(money(surchargeLine.price * surchargeLine.qty), right - 4, 20, 700, "right");
+    if (discountLineItem) {
+      y += 30;
+      text(discountLineItem.name, left + 40, 20, 700);
+      text("- " + money(Math.abs(discountLineItem.price * discountLineItem.qty)), right - 4, 20, 700, "right");
+    }
+    if (surchargeLine) {
+      y += 30;
+      drawIcon(ctx, "card", left + 6, y - 22, 26);
+      text(surchargeLine.name, left + 40, 20, 700);
+      text(money(surchargeLine.price * surchargeLine.qty), right - 4, 20, 700, "right");
+    }
   }
   // Costo de envio (20/11/2026), con la moto, justo arriba del total.
   if (shippingLine) {

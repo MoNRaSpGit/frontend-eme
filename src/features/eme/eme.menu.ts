@@ -60,6 +60,22 @@ export function surchargePct(name: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
+// Descuento (03/12/2026, pedido de la duena): % libre (5, 10, 20...) sobre los
+// productos. Renglon aparte en negativo; el recargo de tarjeta se calcula
+// despues, sobre lo ya descontado.
+export const DISCOUNT_PRODUCT_ID = "descuento";
+export function discountLine(productsSubtotal: number, pct: number) {
+  return { productId: DISCOUNT_PRODUCT_ID, name: "Descuento " + pct + "%", price: -Math.round((productsSubtotal * pct) / 100), qty: 1, extras: [], removed: [] };
+}
+export function discountPct(name: string): number | null {
+  const match = /^Descuento (\d+)%$/.exec(name);
+  return match ? Number(match[1]) : null;
+}
+// Renglones que no son productos (no van en la comanda ni en "que se vendio").
+export function isSpecialLine(line: { productId: string }) {
+  return line.productId === SHIPPING_PRODUCT_ID || line.productId === SURCHARGE_PRODUCT_ID || line.productId === DISCOUNT_PRODUCT_ID;
+}
+
 // El servidor guarda el envio y el recargo sin producto (product_id NULL), asi que
 // al volver llegan con productId "". Se reconocen por el nombre (02/12/2026; antes
 // el envio se perdia al recargar y sumaba en caja/Mes y salia en la comanda).
@@ -67,6 +83,7 @@ export function normalizeSpecialLine<T extends { productId: string; name: string
   if (line.productId) return line;
   if (line.name === "Costo de envío") return { ...line, productId: SHIPPING_PRODUCT_ID };
   if (surchargePct(line.name) !== null) return { ...line, productId: SURCHARGE_PRODUCT_ID };
+  if (discountPct(line.name) !== null) return { ...line, productId: DISCOUNT_PRODUCT_ID };
   return line;
 }
 

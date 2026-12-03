@@ -444,3 +444,4 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .stock-card.zero .stock-qty { color: #d9a54a; }
 .stock-card.bad .stock-qty { color: var(--bad); }
 .stock-input { width: 100%; font-size: 24px; padding: 8px 10px; }
+.discount-input { width: 90px; }
