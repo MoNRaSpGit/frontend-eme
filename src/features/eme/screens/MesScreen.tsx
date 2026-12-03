@@ -11,7 +11,7 @@ const MONTH_NAMES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Jul
 const MONTH_SHORT = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 const WEEKDAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 
-// Total por dia, solo con pedidos reales entregados (18/11/2026: se sacaron los
+// Total por dia: todos los pedidos menos anulados (02/12/2026; antes solo entregados). 18/11/2026: se sacaron los
 // meses de ejemplo). La app trae los pedidos desde el 1ro del mes pasado.
 function dayTotals(year: number, month: number, orders: Order[], now: Date, field: "total" | "profit" = "total"): number[] {
   const days = new Date(year, month + 1, 0).getDate();
@@ -19,23 +19,30 @@ function dayTotals(year: number, month: number, orders: Order[], now: Date, fiel
   void now;
   for (const order of orders) {
     const created = businessDate(order.createdAt);
-    if (order.status === "entregado" && created.getFullYear() === year && created.getMonth() === month)
+    if (isSale(order) && created.getFullYear() === year && created.getMonth() === month)
       // 19/11/2026: ganancia real = venta - costo de los productos (no un %).
       totals[created.getDate() - 1] += field === "total" ? localTotal(order) : localTotal(order) - (order.cost ?? 0);
   }
   return totals;
 }
 
+// 02/12/2026 (pedido de la duena): venta = todo pedido ingresado que no este
+// anulado (igual que la caja), este entregado, en camino o en preparacion.
+function isSale(order: Order) {
+  return order.status !== "rechazado" && order.status !== "por_aceptar";
+}
+const STATUS_TEXT: Record<string, string> = { aceptado: "En preparación", en_camino: "En camino", entregado: "Entregado" };
+
 const PAYMENT_LABELS: Record<Payment, string> = { efectivo: "Efectivo", tarjeta: "POS", transferencia: "Transferencia", cuenta: "Cuenta corriente" };
 
 // Pedidos de un dia (01/12/2026): uno por uno, para ver quien pidio, que llevo,
 // como pago y quien lo llevo. Mismos pedidos que cuentan en el total del dia
-// (entregados), del primero al ultimo.
+// (todos menos anulados, 02/12/2026), del primero al ultimo, con su estado.
 function dayOrders(year: number, month: number, day: number, orders: Order[]) {
   return orders
     .filter((order) => {
       const created = businessDate(order.createdAt);
-      return order.status === "entregado" && created.getFullYear() === year && created.getMonth() === month && created.getDate() === day;
+      return isSale(order) && created.getFullYear() === year && created.getMonth() === month && created.getDate() === day;
     })
     .sort((x, y) => x.createdAt.localeCompare(y.createdAt));
 }
@@ -194,7 +201,7 @@ export function MesScreen() {
                                       ))}
                                   </ul>
                                   <p className="hint">
-                                    {PAYMENT_LABELS[order.payment] ?? order.payment} · {kindLabel(order, couriers)}
+                                    {STATUS_TEXT[order.status] ?? order.status} · {PAYMENT_LABELS[order.payment] ?? order.payment} · {kindLabel(order, couriers)}
                                     {order.kind === "delivery" && order.address ? " · " + order.address : ""}
                                     {order.phone ? " · " + order.phone : ""}
                                     {shipping > 0 ? " · envío " + money(shipping) : ""}
