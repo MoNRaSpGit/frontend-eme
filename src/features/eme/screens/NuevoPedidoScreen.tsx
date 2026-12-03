@@ -4,7 +4,7 @@ import { PrintModal } from "../components/PrintModal";
 import { createOrder, startRegister, useEme } from "../eme.store";
 import { ACCOUNTS_ENABLED } from "../eme.features";
 import type { Order, OrderLine, Payment } from "../eme.types";
-import { SHIPPING_OPTIONS, SHIPPING_PRODUCT_ID } from "../eme.menu";
+import { CARD_SURCHARGE, SHIPPING_OPTIONS, SHIPPING_PRODUCT_ID, surchargeLine, type CardType } from "../eme.menu";
 import { getDefaultCopies, setDefaultCopies, type Copies } from "../eme.print";
 
 // La caja ingresa el pedido que llega por WhatsApp o en el mostrador.
@@ -14,6 +14,8 @@ export function NuevoPedidoScreen({ onCreated }: { onCreated: () => void }) {
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [payment, setPayment] = useState<Payment>("efectivo");
+  // POS (02/12/2026): debito +7% o credito +15%.
+  const [card, setCard] = useState<CardType>("debito");
   const [note, setNote] = useState("");
   const [lines, setLines] = useState<OrderLine[]>([]);
   const [shipping, setShipping] = useState(0);
@@ -56,15 +58,23 @@ export function NuevoPedidoScreen({ onCreated }: { onCreated: () => void }) {
     setFinalizing(true);
   }
 
+  const productsSubtotal = lines.reduce((sum, line) => sum + line.price * line.qty, 0);
+  const surcharge = payment === "tarjeta" ? surchargeLine(productsSubtotal, card) : null;
+
   async function finalize() {
     if (saving) return;
     setSaving(true);
+    const extraLines = [
+      ...(surcharge && surcharge.price > 0 ? [surcharge] : []),
+      ...(shipping > 0 ? [{ productId: SHIPPING_PRODUCT_ID, name: "Costo de envío", price: shipping, qty: 1, extras: [], removed: [] }] : [])
+    ];
     const order = await createOrder({
       channel: "mostrador",
       // Con direccion va por delivery; sin direccion, retira en el local.
       kind: address.trim() || shipping > 0 ? "delivery" : "retiro",
       // Costo de envio (20/11/2026): va como un renglon mas (sin costo, todo ganancia).
-      lines: shipping > 0 ? [...lines, { productId: SHIPPING_PRODUCT_ID, name: "Costo de envío", price: shipping, qty: 1, extras: [], removed: [] }] : lines,
+      // Recargo de tarjeta (02/12/2026): otro renglon, despues de los productos.
+      lines: [...lines, ...extraLines],
       note,
       clientName: clientName.trim(),
       phone,
@@ -84,6 +94,7 @@ export function NuevoPedidoScreen({ onCreated }: { onCreated: () => void }) {
     setPhone("");
     setAddress("");
     setPayment("efectivo");
+    setCard("debito");
     setShipping(0);
   }
 
@@ -112,6 +123,15 @@ export function NuevoPedidoScreen({ onCreated }: { onCreated: () => void }) {
             </button>
           ))}
         </div>
+        {payment === "tarjeta" && (
+          <div className="seg">
+            {(Object.keys(CARD_SURCHARGE) as CardType[]).map((value) => (
+              <button key={value} type="button" className={card === value ? "on" : ""} onClick={() => setCard(value)}>
+                {value === "debito" ? "Débito" : "Crédito"} (+{CARD_SURCHARGE[value].pct}%)
+              </button>
+            ))}
+          </div>
+        )}
         {/* Cuenta corriente (18/11/2026): en el renglon de abajo, una lista a lo
             ancho con los clientes de cuenta corriente, solo para elegir uno. */}
         {payment === "cuenta" && (
@@ -202,8 +222,18 @@ export function NuevoPedidoScreen({ onCreated }: { onCreated: () => void }) {
                 </button>
               ))}
             </div>
+            {surcharge && surcharge.price > 0 ? (
+              <>
+                <p className="finalize-line">
+                  Productos <span>$ {Math.round(productsSubtotal).toLocaleString("es-UY")}</span>
+                </p>
+                <p className="finalize-line">
+                  {surcharge.name} <span>$ {surcharge.price.toLocaleString("es-UY")}</span>
+                </p>
+              </>
+            ) : null}
             <p className="finalize-total">
-              Total <b>$ {Math.round(lines.reduce((sum, line) => sum + line.price * line.qty, 0) + shipping).toLocaleString("es-UY")}</b>
+              Total <b>$ {Math.round(productsSubtotal + (surcharge?.price ?? 0) + shipping).toLocaleString("es-UY")}</b>
             </p>
             <div className="modal-actions">
               <button type="button" className="btn primary" disabled={saving} onClick={() => void finalize()}>

@@ -248,7 +248,9 @@ export async function renderClienteTicketPng(order: Order): Promise<string> {
   y += 6;
   // El costo de envio no va con los productos: tiene su renglon arriba del total.
   const shippingLine = order.lines.find((line) => line.productId === "envio");
-  for (const line of order.lines.filter((item) => item.productId !== "envio")) {
+  const surchargeLine = order.lines.find((line) => line.productId === "recargo");
+  const productLines = order.lines.filter((item) => item.productId !== "envio" && item.productId !== "recargo");
+  for (const line of productLines) {
     ctx.font = `600 20px ${FONT}`;
     const price = money(line.price * line.qty);
     const rows = wrapText(ctx, line.name, right - left - 50 - ctx.measureText(price).width - 16);
@@ -287,6 +289,18 @@ export async function renderClienteTicketPng(order: Order): Promise<string> {
       if (index === 0) text(label, left + 6, 18, 700);
       text(row, left + 6 + labelWidth, 18, 400);
     });
+  }
+  // Recargo de tarjeta (02/12/2026): subtotal de productos y el recargo, arriba del envio.
+  if (surchargeLine) {
+    y += 16;
+    rule(1);
+    y += 30;
+    text("Subtotal", left + 40, 20, 700);
+    text(money(productLines.reduce((sum, line) => sum + line.price * line.qty, 0)), right - 4, 20, 700, "right");
+    y += 30;
+    drawIcon(ctx, "card", left + 6, y - 22, 26);
+    text(surchargeLine.name, left + 40, 20, 700);
+    text(money(surchargeLine.price * surchargeLine.qty), right - 4, 20, 700, "right");
   }
   // Costo de envio (20/11/2026), con la moto, justo arriba del total.
   if (shippingLine) {

@@ -3,6 +3,7 @@ import { API_BASE_URL } from "../../shared/config/api";
 import { trackActivity } from "../../shared/state/activityLog";
 import { clearSession, getToken, saveSession, type SessionUser } from "../../shared/state/session";
 import type { Channel, EmeState, Kind, Order, OrderLine, Payment, Product } from "./eme.types";
+import { normalizeSpecialLine } from "./eme.menu";
 
 // EME en produccion (18/11/2026): los datos viven en tablas del backend
 // (pedidos, clientes, productos, repartidores). Cada accion llama a su endpoint
@@ -55,7 +56,10 @@ async function api(path: string, init?: RequestInit): Promise<ServerReply> {
 }
 
 function adopt(reply: ServerReply) {
-  if (reply.state) state = reply.state;
+  if (reply.state) {
+    // Envio y recargo de tarjeta vuelven sin productId: se reconocen por el nombre.
+    state = { ...reply.state, orders: reply.state.orders.map((order) => ({ ...order, lines: order.lines.map(normalizeSpecialLine) })) };
+  }
   version = reply.version;
   setStatus("en-linea");
   emit();

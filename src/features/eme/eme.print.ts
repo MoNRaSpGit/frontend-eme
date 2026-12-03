@@ -208,7 +208,7 @@ export function buildClienteEscPos(order: Order): string[] {
   if (order.address) out.push("Dirección: " + order.address + "\n");
   out.push(dash());
   for (const line of order.lines) {
-    if (line.productId === "envio") continue; // va abajo, arriba del total
+    if (line.productId === "envio" || line.productId === "recargo") continue; // van abajo, arriba del total
     const label = line.qty + " x " + line.name;
     const price = moneyText(line.price * line.qty);
     const rows = wrap(label, WIDTH - price.length - 1);
@@ -216,6 +216,14 @@ export function buildClienteEscPos(order: Order): string[] {
     if (line.note) for (const row of wrap("  Nota: " + line.note, WIDTH)) out.push(row + "\n");
   }
   if (order.note) out.push(dash() + "Nota del pedido: " + order.note + "\n");
+  // Recargo de tarjeta (02/12/2026): subtotal de productos, el recargo y despues el total.
+  const surchargeLine = order.lines.find((line) => line.productId === "recargo");
+  if (surchargeLine) {
+    const productsTotal = order.lines.filter((line) => line.productId !== "envio" && line.productId !== "recargo").reduce((sum, line) => sum + line.price * line.qty, 0);
+    out.push(dash());
+    out.push(pad("Subtotal", moneyText(productsTotal)));
+    out.push(pad(surchargeLine.name, moneyText(surchargeLine.price * surchargeLine.qty)));
+  }
   const shippingLine = order.lines.find((line) => line.productId === "envio");
   if (shippingLine) out.push(pad("Costo de envio", moneyText(shippingLine.price * shippingLine.qty)));
   out.push(dash());
@@ -234,7 +242,7 @@ export function buildComandaEscPos(order: Order): string[] {
   out.push(LEFT, dash());
   let count = 0;
   // El costo de envio no es de cocina: no sale en la comanda (20/11/2026).
-  const kitchenLines = order.lines.filter((line) => line.productId !== "envio");
+  const kitchenLines = order.lines.filter((line) => line.productId !== "envio" && line.productId !== "recargo");
   kitchenLines.forEach((line, index) => {
     count += line.qty;
     const rows = wrap(line.qty + "  " + lineBaseName(line).toUpperCase(), WIDTH / 2);

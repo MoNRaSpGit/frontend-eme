@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ProductPicker } from "./ProductPicker";
-import { pizzaExtrasFor, SHIPPING_OPTIONS, SHIPPING_PRODUCT_ID } from "../eme.menu";
+import { pizzaExtrasFor, SHIPPING_OPTIONS, SHIPPING_PRODUCT_ID, SURCHARGE_PRODUCT_ID, surchargePct } from "../eme.menu";
 import { editOrder, productsOf, useEme } from "../eme.store";
 import type { Order, OrderLine } from "../eme.types";
 
@@ -14,7 +14,7 @@ export function EditOrderModal({ order, onClose }: { order: Order; onClose: () =
   // Costo de envio (20/11/2026): se edita aparte, no como un producto.
   const [shipping, setShipping] = useState<number>(() => order.lines.find((line) => line.productId === SHIPPING_PRODUCT_ID)?.price ?? 0);
   const [lines, setLines] = useState<OrderLine[]>(() =>
-    order.lines.filter((line) => line.productId !== SHIPPING_PRODUCT_ID).map((line) => {
+    order.lines.filter((line) => line.productId !== SHIPPING_PRODUCT_ID && line.productId !== SURCHARGE_PRODUCT_ID).map((line) => {
       const product = products.find((item) => item.id === line.productId);
       const extras = product ? pizzaExtrasFor(product) : [];
       const extraCost = (line.extras ?? []).reduce((sum, label) => sum + (extras.find((extra) => extra.label === label)?.cost ?? 0), 0);
@@ -22,12 +22,21 @@ export function EditOrderModal({ order, onClose }: { order: Order; onClose: () =
     })
   );
   const [saving, setSaving] = useState(false);
-  const total = lines.reduce((sum, line) => sum + line.price * line.qty, 0) + shipping;
+  // Recargo de tarjeta (02/12/2026): se recalcula con el mismo % sobre los productos nuevos.
+  const surchargeOld = order.lines.find((line) => line.productId === SURCHARGE_PRODUCT_ID);
+  const pct = surchargeOld ? surchargePct(surchargeOld.name) : null;
+  const productsSubtotal = lines.reduce((sum, line) => sum + line.price * line.qty, 0);
+  const surcharge = surchargeOld && pct ? { ...surchargeOld, price: Math.round((productsSubtotal * pct) / 100), qty: 1 } : null;
+  const total = productsSubtotal + (surcharge?.price ?? 0) + shipping;
 
   async function save() {
     if (lines.length === 0 || saving) return;
     setSaving(true);
-    const withShipping = shipping > 0 ? [...lines, { productId: SHIPPING_PRODUCT_ID, name: "Costo de envío", price: shipping, qty: 1, extras: [], removed: [] }] : lines;
+    const withShipping = [
+      ...lines,
+      ...(surcharge && surcharge.price > 0 ? [surcharge] : []),
+      ...(shipping > 0 ? [{ productId: SHIPPING_PRODUCT_ID, name: "Costo de envío", price: shipping, qty: 1, extras: [], removed: [] }] : [])
+    ];
     const ok = await editOrder(order.id, withShipping);
     setSaving(false);
     if (ok) onClose();
@@ -39,6 +48,7 @@ export function EditOrderModal({ order, onClose }: { order: Order; onClose: () =
         <h2>Editar pedido #{order.number}</h2>
         <ProductPicker lines={lines} onChange={setLines} searchOnly />
         {lines.length === 0 && <p className="error">El pedido quedó vacío. Si no va más, usá "Anular pedido".</p>}
+        {surcharge ? <p className="hint">💳 {surcharge.name}: $ {surcharge.price.toLocaleString("es-UY")} (se recalcula solo)</p> : null}
         <p className="hint">🛵 Costo de envío</p>
         <div className="shipping-options">
           {SHIPPING_OPTIONS.map((value) => (

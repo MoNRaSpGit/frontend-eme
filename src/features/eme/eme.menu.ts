@@ -43,6 +43,33 @@ export function pizzaExtrasFor(product: { category: string; name: string }): Piz
 export const SHIPPING_OPTIONS = [0, 25, 30, 40, 50] as const;
 export const SHIPPING_PRODUCT_ID = "envio";
 
+// Recargo por pagar con tarjeta (POS) (02/12/2026, pedido de la duena): debito +7%,
+// credito +15%, sobre los productos (no sobre el envio). Va como renglon aparte.
+export const SURCHARGE_PRODUCT_ID = "recargo";
+export type CardType = "debito" | "credito";
+export const CARD_SURCHARGE: Record<CardType, { pct: number; label: string }> = {
+  debito: { pct: 7, label: "débito" },
+  credito: { pct: 15, label: "crédito" }
+};
+export function surchargeLine(productsSubtotal: number, card: CardType) {
+  const { pct, label } = CARD_SURCHARGE[card];
+  return { productId: SURCHARGE_PRODUCT_ID, name: "Recargo " + label + " " + pct + "%", price: Math.round((productsSubtotal * pct) / 100), qty: 1, extras: [], removed: [] };
+}
+export function surchargePct(name: string): number | null {
+  const match = /^Recargo (?:débito|crédito) (\d+)%$/.exec(name);
+  return match ? Number(match[1]) : null;
+}
+
+// El servidor guarda el envio y el recargo sin producto (product_id NULL), asi que
+// al volver llegan con productId "". Se reconocen por el nombre (02/12/2026; antes
+// el envio se perdia al recargar y sumaba en caja/Mes y salia en la comanda).
+export function normalizeSpecialLine<T extends { productId: string; name: string }>(line: T): T {
+  if (line.productId) return line;
+  if (line.name === "Costo de envío") return { ...line, productId: SHIPPING_PRODUCT_ID };
+  if (surchargePct(line.name) !== null) return { ...line, productId: SURCHARGE_PRODUCT_ID };
+  return line;
+}
+
 // Lo que es del local (20/11/2026): el total del pedido SIN el costo de envio,
 // que es plata del repartidor. Se usa en caja, ganancia y Mes.
 export function localTotal(order: { total: number; lines: { productId: string; price: number; qty: number }[] }): number {

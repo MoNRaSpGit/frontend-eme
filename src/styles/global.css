@@ -422,6 +422,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .shipping-options { display: flex; gap: 6px; flex-wrap: wrap; }
 .finalize-total { display: flex; justify-content: space-between; align-items: baseline; margin: 12px 0 4px; font-size: 16px; }
 .finalize-total b { font-size: 24px; }
+.finalize-line { display: flex; justify-content: space-between; margin: 4px 0; color: var(--muted); }
 
 /* Mes: desglose del dia al tocar la fila (01/12/2026) */
 .mes-table .day-row { cursor: pointer; }
