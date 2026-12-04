@@ -15,7 +15,7 @@ export function NuevoPedidoScreen({ onCreated }: { onCreated: () => void }) {
   const [address, setAddress] = useState("");
   const [payment, setPayment] = useState<Payment>("efectivo");
   // POS (02/12/2026): debito +7% o credito +15%.
-  const [card, setCard] = useState<CardType>("debito");
+  const [card, setCard] = useState<CardType>("sin");
   // Descuento (03/12/2026): % libre, se pregunta al terminar el pedido.
   const [discountInput, setDiscountInput] = useState("");
   const [note, setNote] = useState("");
@@ -100,7 +100,7 @@ export function NuevoPedidoScreen({ onCreated }: { onCreated: () => void }) {
     setPhone("");
     setAddress("");
     setPayment("efectivo");
-    setCard("debito");
+    setCard("sin");
     setDiscountInput("");
     setShipping(0);
   }
@@ -134,7 +134,7 @@ export function NuevoPedidoScreen({ onCreated }: { onCreated: () => void }) {
           <div className="seg">
             {(Object.keys(CARD_SURCHARGE) as CardType[]).map((value) => (
               <button key={value} type="button" className={card === value ? "on" : ""} onClick={() => setCard(value)}>
-                {value === "debito" ? "Débito" : "Crédito"} (+{CARD_SURCHARGE[value].pct}%)
+                {value === "sin" ? "0%" : (value === "debito" ? "Débito" : "Crédito") + " (+" + CARD_SURCHARGE[value].pct + "%)"}
               </button>
             ))}
           </div>

@@ -46,8 +46,10 @@ export const SHIPPING_PRODUCT_ID = "envio";
 // Recargo por pagar con tarjeta (POS) (02/12/2026, pedido de la duena): debito +7%,
 // credito +15%, sobre los productos (no sobre el envio). Va como renglon aparte.
 export const SURCHARGE_PRODUCT_ID = "recargo";
-export type CardType = "debito" | "credito";
+// 04/12/2026: + "sin" (0%) por defecto; con 0% no hay renglon de recargo (precio 0 se descarta).
+export type CardType = "sin" | "debito" | "credito";
 export const CARD_SURCHARGE: Record<CardType, { pct: number; label: string }> = {
+  sin: { pct: 0, label: "sin" },
   debito: { pct: 7, label: "débito" },
   credito: { pct: 15, label: "crédito" }
 };
