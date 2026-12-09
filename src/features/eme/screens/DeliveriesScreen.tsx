@@ -5,17 +5,21 @@ import { askConfirm } from "../../../shared/state/dialog";
 import { markDelivered, useEme } from "../eme.store";
 import type { Order } from "../eme.types";
 
-// Pestaña "Deliveries" (09/12/2026, pedido de la clienta): cada repartidor con los
-// pedidos que lleva. Ella anota con cuánta plata sale (el cambio) y la pantalla
-// dice cuánto tiene que traer de vuelta: cambio + lo cobrado en efectivo de sus pedidos.
-// - El costo de envío es plata del repartidor: no suma (localTotal lo descuenta).
-// - Pedidos pagados con POS/transferencia no vuelven en efectivo: se ven, pero no suman.
-// - "Volvió" cierra la salida: marca como entregado lo que siga en camino, esos
-//   pedidos dejan de contar, el cambio se borra y la salida queda en el Historial de hoy.
-// El cambio, las salidas cerradas y el historial se guardan en este equipo (localStorage);
+// Pestaña "Deliveries" (09/12/2026, pedido de la clienta): cada repartidor con sus
+// pedidos, UNO POR UNO. En cada pedido en efectivo ella anota "Paga con" (el billete con
+// el que va a pagar el cliente): el repartidor sale con el vuelto (billete - pedido) y
+// tiene que TRAER ese billete completo (vuelto + pedido). No se suma el pedido encima.
+// Ej.: pedido $210, paga con $500 -> sale con $290 de vuelto, trae $500.
+// - Si no anota nada, el cliente paga justo: trae solo el pedido.
+// - El costo de envio es plata del repartidor: no suma (localTotal lo descuenta).
+// - Pedidos pagados con POS/transferencia no vuelven en efectivo: se ven, pero no traen plata.
+// - "Volvió" cierra ESE pedido: lo marca entregado si seguia en camino, deja de contar y
+//   queda en el Historial de hoy.
+// "Paga con", pedidos rendidos e historial se guardan en este equipo (localStorage);
 // si despues se quiere que lo vean todos los equipos, hay que pasarlo al servidor.
 
-const CHANGE_KEY = "eme-delivery-change-";
+const CHANGE_KEY = "eme-delivery-change-"; // version anterior (cambio por salida): solo se limpia
+const PAYS_KEY = "eme-delivery-pays"; // { [idPedido]: billete con el que paga el cliente }
 const SETTLED_KEY = "eme-delivery-settled-"; // ids de pedido ya rendidos por ese repartidor (el numero se repite entre cajas)
 const HISTORY_KEY = "eme-delivery-history";
 
@@ -50,14 +54,25 @@ function readHistory(): TripRecord[] {
   }
 }
 
-function readNumber(key: string): number | null {
+function readPays(): Record<string, number> {
   try {
-    const raw = window.localStorage.getItem(key);
-    const value = raw === null ? NaN : Number(raw);
-    return Number.isFinite(value) ? value : null;
+    const parsed = JSON.parse(window.localStorage.getItem(PAYS_KEY) || "{}");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const clean: Record<string, number> = {};
+    for (const [id, value] of Object.entries(parsed)) if (typeof value === "number" && Number.isFinite(value) && value > 0) clean[id] = value;
+    return clean;
   } catch {
-    return null;
+    return {};
   }
+}
+
+// Cuentas de UN pedido en efectivo: billete con el que paga el cliente (opcional).
+// vuelto = lo que el local le da al repartidor para dar el cambio; trae = vuelto + pedido = el billete.
+function payOf(order: Order, bill: number | undefined) {
+  const price = cashOf(order);
+  const valid = bill !== undefined && bill >= price;
+  const vuelto = valid ? bill - price : 0;
+  return { price, vuelto, bring: vuelto + price, tooLow: bill !== undefined && bill < price };
 }
 
 function writeValue(key: string, value: string | null) {
@@ -100,42 +115,40 @@ export function DeliveriesScreen() {
   const [, bump] = useState(0);
   const [openHistoryId, setOpenHistoryId] = useState<string | null>(null);
 
-  // Si a un repartidor se le anularon todos los pedidos, el "Sale con" queda sin
-  // sentido: se borra para que no aparezca puesto en la proxima salida.
+  // Limpieza unica de la version anterior (cambio por salida): ya no se usa.
   useEffect(() => {
-    couriers.forEach((courier) => {
-      if (tripOf(courier.id, orders).length === 0 && readNumber(CHANGE_KEY + courier.id) !== null) {
-        writeValue(CHANGE_KEY + courier.id, null);
-        bump((n) => n + 1);
-      }
-    });
-  }, [orders, couriers]);
+    couriers.forEach((courier) => writeValue(CHANGE_KEY + courier.id, null));
+  }, [couriers]);
 
-  function setChange(courierId: number, text: string) {
-    const clean = text.replace(/[^\d]/g, "");
-    writeValue(CHANGE_KEY + courierId, clean === "" ? null : clean);
+  function setBill(orderId: string, text: string) {
+    const digits = text.replace(/[^\d]/g, "");
+    const pays = readPays();
+    if (digits === "" || Number(digits) <= 0) delete pays[orderId];
+    else pays[orderId] = Number(digits);
+    writeValue(PAYS_KEY, JSON.stringify(pays));
     bump((n) => n + 1);
   }
 
-  async function finishTrip(courierId: number, courierName: string, trip: Order[]) {
-    const pending = trip.filter((order) => order.status === "en_camino");
-    const plural = pending.length === 1 ? "" : "s";
-    if (pending.length > 0 && !(await askConfirm("Marcar " + pending.length + " pedido" + plural + " como entregado" + plural + " y cerrar la salida?", { confirmLabel: "Sí, volvió", cancelLabel: "Todavía no" }))) return;
-    // Historial: queda la foto de esta salida antes de resetear los datos.
+  // "Volvió" de UN pedido: lo marca entregado si seguia en camino, lo anota en el
+  // historial y deja de contar.
+  async function finishOrder(courierId: number, courierName: string, order: Order) {
+    if (order.status === "en_camino" && !(await askConfirm("Marcar el pedido #" + order.number + " como entregado y cerrarlo?", { confirmLabel: "Sí, volvió", cancelLabel: "Todavía no" }))) return;
+    const pays = readPays();
+    const { price, vuelto } = payOf(order, pays[order.id]);
     const record: TripRecord = {
-      id: String(Date.now()) + "-" + courierId,
+      id: String(Date.now()) + "-" + order.id,
       courierId,
       courierName,
       at: Date.now(),
-      change: readNumber(CHANGE_KEY + courierId) ?? 0,
-      cash: trip.reduce((sum, order) => sum + cashOf(order), 0),
-      orders: trip.map((order) => ({ id: order.id, number: order.number, name: order.clientName || order.address || "Delivery", total: localTotal(order), payment: order.payment }))
+      change: vuelto,
+      cash: price,
+      orders: [{ id: order.id, number: order.number, name: order.clientName || order.address || "Delivery", total: localTotal(order), payment: order.payment }]
     };
     writeValue(HISTORY_KEY, JSON.stringify([...readHistory(), record].slice(-300)));
-    pending.forEach((order) => markDelivered(order.id));
-    const settled = [...readSettled(courierId), ...trip.map((order) => order.id)].slice(-300);
-    writeValue(SETTLED_KEY + courierId, JSON.stringify(settled));
-    writeValue(CHANGE_KEY + courierId, null);
+    if (order.status === "en_camino") markDelivered(order.id);
+    writeValue(SETTLED_KEY + courierId, JSON.stringify([...readSettled(courierId), order.id].slice(-300)));
+    delete pays[order.id];
+    writeValue(PAYS_KEY, JSON.stringify(pays));
     bump((n) => n + 1);
   }
 
@@ -152,9 +165,7 @@ export function DeliveriesScreen() {
       <div className="deliv-grid">
         {couriers.map((courier) => {
           const trip = tripOf(courier.id, orders);
-          const change = readNumber(CHANGE_KEY + courier.id) ?? 0;
-          const cash = trip.reduce((sum, order) => sum + cashOf(order), 0);
-          const mustBring = change + cash;
+          const pays = readPays();
           const onTheRoad = trip.some((order) => order.status === "en_camino");
 
           return (
@@ -167,48 +178,51 @@ export function DeliveriesScreen() {
               {trip.length === 0 ? (
                 <p className="hint">Sin pedidos. Mandale uno desde Pedidos (Delivery → Mandar con {courier.name}).</p>
               ) : (
-                <>
-                  <ul className="deliv-orders">
-                    {trip.map((order) => (
-                      <li key={order.id}>
-                        <span className="deliv-name">
-                          <b>#{order.number}</b> {order.clientName || order.address || "Delivery"}{" "}
-                          {order.status === "entregado" && <span className="deliv-done">entregado ✓</span>}
-                        </span>
-                        <span className="deliv-amount">
-                          {money(localTotal(order))}
-                          <small className={order.payment === "efectivo" ? "deliv-tag cash" : "deliv-tag other"}>
-                            {PAYMENT_LABEL[order.payment]}
-                          </small>
-                        </span>
+                <ul className="deliv-list">
+                  {trip.map((order) => {
+                    const bill = pays[order.id];
+                    const calc = payOf(order, bill);
+                    const cash = order.payment === "efectivo";
+                    return (
+                      <li key={order.id} className="deliv-order">
+                        <div className="deliv-order-top">
+                          <span className="deliv-name">
+                            <b>#{order.number}</b> {order.clientName || order.address || "Delivery"}{" "}
+                            {order.status === "entregado" && <span className="deliv-done">entregado ✓</span>}
+                          </span>
+                          <span className="deliv-amount">
+                            {money(localTotal(order))}
+                            <small className={cash ? "deliv-tag cash" : "deliv-tag other"}>{PAYMENT_LABEL[order.payment]}</small>
+                          </span>
+                        </div>
+
+                        {cash ? (
+                          <>
+                            <label className="deliv-change">
+                              <span>Paga con</span>
+                              <input inputMode="numeric" placeholder={"$ " + localTotal(order)} value={bill ? String(bill) : ""} onChange={(event) => setBill(order.id, event.target.value)} />
+                            </label>
+                            {calc.tooLow && <p className="deliv-warn">Ese billete no alcanza para el pedido ({money(calc.price)}).</p>}
+                            <div className="deliv-calc">
+                              <span>
+                                Vuelto que se le da <b>{money(calc.vuelto)}</b>
+                              </span>
+                              <span className="deliv-bring">
+                                Tiene que traer <strong>{money(calc.bring)}</strong>
+                              </span>
+                            </div>
+                          </>
+                        ) : (
+                          <p className="hint">Pagó con {PAYMENT_LABEL[order.payment]}: no trae plata.</p>
+                        )}
+
+                        <button type="button" className="btn primary" onClick={() => void finishOrder(courier.id, courier.name, order)}>
+                          Volvió ✓
+                        </button>
                       </li>
-                    ))}
-                  </ul>
-
-                  <label className="deliv-change">
-                    <span>Sale con</span>
-                    <input
-                      inputMode="numeric"
-                      placeholder="$ 0"
-                      value={change ? String(change) : ""}
-                      onChange={(event) => setChange(courier.id, event.target.value)}
-                    />
-                  </label>
-
-                  <div className="deliv-total">
-                    <span>Tiene que traer</span>
-                    <strong>{money(mustBring)}</strong>
-                  </div>
-                  <p className="hint">
-                    {money(change)} de cambio + {money(cash)} de {trip.filter((order) => cashOf(order) > 0).length} pedido
-                    {trip.filter((order) => cashOf(order) > 0).length === 1 ? "" : "s"} en efectivo
-                    {trip.some((order) => order.payment !== "efectivo") ? " (POS y transferencia no suman)" : ""}
-                  </p>
-
-                  <button type="button" className="btn primary" onClick={() => void finishTrip(courier.id, courier.name, trip)}>
-                    Volvió ✓
-                  </button>
-                </>
+                    );
+                  })}
+                </ul>
               )}
             </section>
           );
@@ -217,7 +231,7 @@ export function DeliveriesScreen() {
 
       <h3 className="deliv-history-title">Historial de hoy</h3>
       {history.length === 0 ? (
-        <p className="hint">Todavía no volvió ningún repartidor hoy. Cada salida que cierres con "Volvió ✓" queda anotada acá.</p>
+        <p className="hint">Todavía no volvió ningún pedido hoy. Cada pedido que cierres con "Volvió ✓" queda anotado acá.</p>
       ) : (
         <div className="deliv-history">
           {history.map((item, index) => {
@@ -255,7 +269,7 @@ export function DeliveriesScreen() {
                       })}
                     </ul>
                     <p className="hint">
-                      Trajo {money(pesos)}: {money(item.change)} de cambio + {money(item.cash)} en efectivo.
+                      Trajo {money(pesos)}: {money(item.change)} de vuelto + {money(item.cash)} en efectivo.
                     </p>
                   </div>
                 )}
