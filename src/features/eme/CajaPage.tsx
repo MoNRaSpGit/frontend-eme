@@ -3,6 +3,7 @@ import { IncomingOrders } from "./components/IncomingOrderModal";
 import { CuentaCorrienteScreen } from "./screens/CuentaCorrienteScreen";
 import { MesScreen } from "./screens/MesScreen";
 import { NuevoPedidoScreen } from "./screens/NuevoPedidoScreen";
+import { DeliveriesScreen } from "./screens/DeliveriesScreen";
 import { PedidosScreen } from "./screens/PedidosScreen";
 import { ProductosScreen } from "./screens/ProductosScreen";
 import { StockScreen } from "./screens/StockScreen";
@@ -12,11 +13,12 @@ import { trackActivity } from "../../shared/state/activityLog";
 import { useEme } from "./eme.store";
 import { ACCOUNTS_ENABLED } from "./eme.features";
 
-type Tab = "pedidos" | "nuevo" | "cuenta" | "productos" | "stock" | "mes";
+type Tab = "pedidos" | "nuevo" | "deliveries" | "cuenta" | "productos" | "stock" | "mes";
 
 const ALL_TABS: { id: Tab; icon: string; label: string }[] = [
   { id: "nuevo", icon: "➕", label: "Nuevo pedido" },
   { id: "pedidos", icon: "📋", label: "Pedidos" },
+  { id: "deliveries", icon: "🛵", label: "Deliveries" },
   { id: "cuenta", icon: "📒", label: "Cuenta corriente" },
   { id: "productos", icon: "🍔", label: "Productos" },
   { id: "stock", icon: "🥤", label: "Stock" },
@@ -67,6 +69,7 @@ export function CajaPage({ onLogout }: { onLogout?: () => void }) {
       <div className="caja-body">
         <div className="caja-main">
           {tab === "pedidos" && <PedidosScreen />}
+          {tab === "deliveries" && <DeliveriesScreen />}
           {tab === "nuevo" && <NuevoPedidoScreen onCreated={() => setTab("pedidos")} />}
           {ACCOUNTS_ENABLED && tab === "cuenta" && <CuentaCorrienteScreen />}
           {tab === "productos" && <ProductosScreen />}

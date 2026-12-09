@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { API_BASE_URL } from "../../shared/config/api";
 import { trackActivity } from "../../shared/state/activityLog";
+import { showNotice } from "../../shared/state/dialog";
 import { clearSession, getToken, saveSession, type SessionUser } from "../../shared/state/session";
 import type { Channel, EmeState, Kind, Order, OrderLine, Payment, Product } from "./eme.types";
 import { normalizeSpecialLine } from "./eme.menu";
@@ -29,7 +30,9 @@ function setStatus(next: SyncStatus) {
   }
 }
 
-type ServerReply = { ok: boolean; version: number; unchanged?: boolean; state: EmeState | null; orderNumber?: number };
+// orderId (09/12/2026): el numero de pedido se repite de una caja a otra, asi que el pedido recien
+// creado se busca por su id; orderNumber queda como respaldo con un servidor viejo.
+type ServerReply = { ok: boolean; version: number; unchanged?: boolean; state: EmeState | null; orderNumber?: number; orderId?: string };
 
 async function api(path: string, init?: RequestInit): Promise<ServerReply> {
   const token = getToken();
@@ -83,7 +86,8 @@ async function write(path: string, method: string, body?: unknown): Promise<Serv
     adopt(reply);
     return reply;
   } catch (error) {
-    window.alert(error instanceof Error ? error.message : "No se pudo guardar.");
+    // Cartel propio de EME (no el de Windows/navegador).
+    void showNotice(error instanceof Error ? error.message : "No se pudo guardar.");
     return null;
   }
 }
@@ -127,7 +131,11 @@ export type NewOrderInput = {
 export async function createOrder(input: NewOrderInput): Promise<Order | null> {
   const reply = await write("/eme/orders", "POST", input);
   if (!reply?.orderNumber) return null;
-  const made = state.orders.find((order) => order.number === reply.orderNumber) ?? null;
+  const made =
+    (reply.orderId ? state.orders.find((order) => order.id === reply.orderId) : undefined) ??
+    // Respaldo: de varios con el mismo numero, el mas nuevo.
+    state.orders.filter((order) => order.number === reply.orderNumber).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ??
+    null;
   if (made) {
     trackActivity(
       "accion",
