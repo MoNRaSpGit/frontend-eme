@@ -447,7 +447,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .discount-input { width: 90px; }
 
 /* Deliveries (09/12/2026, en local): una tarjeta por repartidor. */
-.deliv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; margin-top: 10px; }
+.deliv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 10px; }
+@media (max-width: 760px) { .deliv-grid { grid-template-columns: minmax(0, 1fr); } }
 .deliv-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: grid; gap: 10px; align-content: start; }
 .deliv-card h3 { color: var(--accent-2); font-size: 19px; }
 .deliv-pill { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); }
@@ -471,3 +472,20 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .dialog-backdrop { z-index: 65; }
 .dialog-card { max-width: 400px; text-align: center; gap: 16px; }
 .dialog-message { font-size: 18px; line-height: 1.35; }
+
+/* Deliveries: el "entregado ✓" nunca se parte (si no entra, baja entero) y el historial del dia. */
+.deliv-name { min-width: 0; overflow-wrap: anywhere; }
+.deliv-done { display: inline-block; white-space: nowrap; font-size: 12px; font-weight: 700; color: var(--ok); }
+.deliv-cancelled { display: inline-block; white-space: nowrap; font-size: 12px; font-weight: 700; color: var(--bad); }
+.deliv-history-title { margin: 22px 0 8px; font-size: 18px; color: var(--accent-2); }
+.deliv-history { display: grid; gap: 8px; }
+.deliv-trip { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.deliv-trip.open { border-color: var(--accent); }
+.deliv-trip-head { width: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 12px 14px; background: transparent; border: 0; text-align: left; }
+.deliv-trip-who { font-weight: 600; }
+.deliv-trip-time, .deliv-trip-count { color: var(--muted); font-size: 14px; }
+.deliv-trip-money { margin-left: auto; font-size: 20px; color: var(--accent-2); }
+.deliv-trip-arrow { color: var(--muted); }
+.deliv-trip-body { padding: 0 14px 12px; border-top: 1px solid var(--line); }
+.deliv-history-total { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 12px 14px; background: var(--card-2); border: 1px solid var(--line); border-radius: 14px; }
+.deliv-history-total strong { font-size: 22px; color: var(--accent-2); }
