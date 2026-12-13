@@ -9,9 +9,11 @@ import type { Order } from "../eme.types";
 // pedidos, UNO POR UNO. En cada pedido en efectivo ella anota "Paga con" (el billete con
 // el que va a pagar el cliente): el repartidor sale con el vuelto (billete - pedido) y
 // tiene que TRAER ese billete completo (vuelto + pedido). No se suma el pedido encima.
-// Ej.: pedido $210, paga con $500 -> sale con $290 de vuelto, trae $500.
-// - Si no anota nada, el cliente paga justo: trae solo el pedido.
-// - El costo de envio es plata del repartidor: no suma (localTotal lo descuenta).
+// "Pedido" es lo que paga el cliente, CON el envio (13/12/2026, pedido de la clienta: antes
+// el envio no entraba y el vuelto salia mal).
+// Ej.: productos $200 + envio $50 = $250, paga con $500 -> sale con $250 de vuelto, trae $500.
+// - Si no anota nada, el cliente paga justo: trae el total del pedido.
+// - El envio sigue siendo plata del repartidor: en Caja y Mes no suma (localTotal).
 // - Pedidos pagados con POS/transferencia no vuelven en efectivo: se ven, pero no traen plata.
 // - "Volvió" cierra ESE pedido: lo marca entregado si seguia en camino, deja de contar y
 //   queda en el Historial de hoy.
@@ -32,8 +34,8 @@ type TripRecord = {
   courierName: string;
   at: number; // cuando toco "Volvió"
   change: number;
-  cash: number; // efectivo cobrado de sus pedidos
-  orders: { id: string; number: number; name: string; total: number; payment: Order["payment"] }[];
+  cash: number; // efectivo cobrado de sus pedidos (con envio)
+  orders: { id: string; number: number; name: string; total: number; payment: Order["payment"]; shipping?: number }[];
 };
 
 function readSettled(courierId: number): string[] {
@@ -94,7 +96,12 @@ function startOfBusinessDay() {
 }
 
 function cashOf(order: Order) {
-  return order.payment === "efectivo" ? localTotal(order) : 0;
+  return order.payment === "efectivo" ? order.total : 0;
+}
+
+// Cuanto del total es envio (plata del repartidor).
+function shippingOf(order: Order) {
+  return order.total - localTotal(order);
 }
 
 // Pedidos de la salida actual de un repartidor: los que van en camino y los ya
@@ -142,7 +149,7 @@ export function DeliveriesScreen() {
       at: Date.now(),
       change: vuelto,
       cash: price,
-      orders: [{ id: order.id, number: order.number, name: order.clientName || order.address || "Delivery", total: localTotal(order), payment: order.payment }]
+      orders: [{ id: order.id, number: order.number, name: order.clientName || order.address || "Delivery", total: order.total, payment: order.payment, shipping: shippingOf(order) }]
     };
     writeValue(HISTORY_KEY, JSON.stringify([...readHistory(), record].slice(-300)));
     if (order.status === "en_camino") markDelivered(order.id);
@@ -157,6 +164,8 @@ export function DeliveriesScreen() {
     .filter((item) => item.at >= dayStart)
     .sort((a, b) => a.at - b.at);
   const historyCash = history.reduce((sum, item) => sum + item.cash, 0);
+  // Envios que estan dentro de ese efectivo (los registros de antes del 13/12 no lo guardaban).
+  const historyShipping = history.reduce((sum, item) => sum + item.orders.reduce((acc, line) => acc + (line.payment === "efectivo" ? line.shipping ?? 0 : 0), 0), 0);
 
   return (
     <div className="deliv">
@@ -191,8 +200,9 @@ export function DeliveriesScreen() {
                             {order.status === "entregado" && <span className="deliv-done">entregado ✓</span>}
                           </span>
                           <span className="deliv-amount">
-                            {money(localTotal(order))}
+                            {money(order.total)}
                             <small className={cash ? "deliv-tag cash" : "deliv-tag other"}>{PAYMENT_LABEL[order.payment]}</small>
+                            {shippingOf(order) > 0 && <small className="deliv-shipping">incluye envío {money(shippingOf(order))}</small>}
                           </span>
                         </div>
 
@@ -200,7 +210,7 @@ export function DeliveriesScreen() {
                           <>
                             <label className="deliv-change">
                               <span>Paga con</span>
-                              <input inputMode="numeric" placeholder={"$ " + localTotal(order)} value={bill ? String(bill) : ""} onChange={(event) => setBill(order.id, event.target.value)} />
+                              <input inputMode="numeric" placeholder={"$ " + order.total} value={bill ? String(bill) : ""} onChange={(event) => setBill(order.id, event.target.value)} />
                             </label>
                             {calc.tooLow && <p className="deliv-warn">Ese billete no alcanza para el pedido ({money(calc.price)}).</p>}
                             <div className="deliv-calc">
@@ -279,6 +289,7 @@ export function DeliveriesScreen() {
           <div className="deliv-history-total">
             <span>
               {history.length} entrega{history.length === 1 ? "" : "s"} hoy · cobrado en efectivo
+              {historyShipping > 0 ? " (incluye " + money(historyShipping) + " de envíos)" : ""}
             </span>
             <strong>{money(historyCash)}</strong>
           </div>
