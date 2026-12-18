@@ -53,12 +53,12 @@ export function ServiceNotice({ appPath, token }: ServiceNoticeProps) {
   useEffect(() => {
     const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
     let cancelled = false;
-    fetch(`${API_BASE_URL}/api/v1/${appPath}/notice`, { headers, cache: "no-store" })
+    fetch(`${API_BASE_URL}/${appPath}/notice`, { headers, cache: "no-store" })
       .then((response) => (response.ok ? (response.json() as Promise<NoticeResponse>) : null))
       .then((data) => {
         if (cancelled || !data?.active) return;
         setNotice(data);
-        void fetch(`${API_BASE_URL}/api/v1/${appPath}/notice/seen`, { method: "POST", headers }).catch(() => undefined);
+        void fetch(`${API_BASE_URL}/${appPath}/notice/seen`, { method: "POST", headers }).catch(() => undefined);
       })
       .catch(() => undefined);
     return () => {
@@ -68,7 +68,7 @@ export function ServiceNotice({ appPath, token }: ServiceNoticeProps) {
 
   function accept() {
     const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-    void fetch(`${API_BASE_URL}/api/v1/${appPath}/notice/accept`, { method: "POST", headers }).catch(() => undefined);
+    void fetch(`${API_BASE_URL}/${appPath}/notice/accept`, { method: "POST", headers }).catch(() => undefined);
     setNotice(null);
   }
 
