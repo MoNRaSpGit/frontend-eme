@@ -6,6 +6,8 @@ import { ACCOUNTS_ENABLED } from "../eme.features";
 import type { Order, OrderLine, Payment } from "../eme.types";
 import { CARD_SURCHARGE, discountLine, SHIPPING_OPTIONS, SHIPPING_PRODUCT_ID, surchargeLine, type CardType } from "../eme.menu";
 import { getDefaultCopies, setDefaultCopies, type Copies } from "../eme.print";
+import { discardPausedOrder, pauseOrder, takePausedOrder, usePausedOrders, type PausedOrder } from "../eme.paused";
+import { askConfirm, showNotice } from "../../../shared/state/dialog";
 
 // La caja ingresa el pedido que llega por WhatsApp o en el mostrador.
 export function NuevoPedidoScreen({ onCreated }: { onCreated: () => void }) {
@@ -27,6 +29,68 @@ export function NuevoPedidoScreen({ onCreated }: { onCreated: () => void }) {
   const [created, setCreated] = useState<Order | null>(null);
 
   const [saving, setSaving] = useState(false);
+  const paused = usePausedOrders();
+  const [pauseNotice, setPauseNotice] = useState("");
+
+  // ---- Pedidos en pausa (19/12/2026) ----
+  const hasDraft = lines.length > 0 || Boolean(clientName.trim() || phone.trim() || address.trim() || note.trim());
+
+  function clearForm() {
+    setLines([]);
+    setNote("");
+    setClientName("");
+    setPhone("");
+    setAddress("");
+    setPayment("efectivo");
+    setCard("sin");
+    setDiscountInput("");
+    setShipping(0);
+    setError("");
+  }
+
+  function currentDraft() {
+    return { clientName, phone, address, payment, card, note, lines };
+  }
+
+  function pauseCurrent(): boolean {
+    if (!hasDraft) return true;
+    if (!pauseOrder(currentDraft())) {
+      void showNotice("Ya tenés 10 pedidos en pausa. Retomá o descartá alguno antes.");
+      return false;
+    }
+    clearForm();
+    return true;
+  }
+
+  function handlePause() {
+    if (!hasDraft) return;
+    const label = clientName.trim() || "El pedido";
+    if (pauseCurrent()) setPauseNotice(`⏸ ${label} quedó en pausa. Ya podés armar otro.`);
+  }
+
+  // Retomar: si habia otro pedido a medio armar, ese pasa a la pausa (se intercambian).
+  function handleResume(item: PausedOrder) {
+    if (hasDraft && !pauseCurrent()) return;
+    const draft = takePausedOrder(item.id);
+    if (!draft) return;
+    setClientName(draft.clientName);
+    setPhone(draft.phone);
+    setAddress(draft.address);
+    setPayment(draft.payment);
+    setCard(draft.card);
+    setNote(draft.note);
+    setLines(draft.lines);
+    setDiscountInput("");
+    setShipping(0);
+    setError("");
+    setPauseNotice(`▶ Retomaste ${draft.clientName.trim() || "el pedido"}.`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function handleDiscard(item: PausedOrder) {
+    if (!(await askConfirm(`¿Descartar el pedido en pausa de ${item.clientName.trim() || "sin nombre"}? No se guarda en ningún lado.`, { confirmLabel: "Sí, descartar", cancelLabel: "No" }))) return;
+    discardPausedOrder(item.id);
+  }
 
   // Caja sin iniciar (20/11/2026): al ingresar el pedido se pide el monto de la
   // caja inicial; "Seguir sin caja" la deja en $0. Despues sigue el pedido.
@@ -114,6 +178,35 @@ export function NuevoPedidoScreen({ onCreated }: { onCreated: () => void }) {
     <section className="new-order">
       <h2>Nuevo pedido</h2>
 
+      {/* Pedidos en pausa (19/12/2026): quedan arriba, a mano, para retomarlos. */}
+      {paused.length > 0 && (
+        <div className="paused-orders">
+          <p className="paused-title">⏸ En pausa ({paused.length})</p>
+          {paused.map((item, index) => {
+            const total = item.lines.reduce((sum, line) => sum + line.price * line.qty, 0);
+            const units = item.lines.reduce((sum, line) => sum + line.qty, 0);
+            const minutes = Math.max(0, Math.round((Date.now() - item.at) / 60000));
+            return (
+              <div key={item.id} className="paused-item">
+                <div className="paused-info">
+                  <b>{item.clientName.trim() || "Pedido " + (index + 1)}</b>
+                  <span className="hint">
+                    {units} {units === 1 ? "producto" : "productos"} · $ {Math.round(total).toLocaleString("es-UY")} · hace {minutes < 1 ? "un momento" : minutes + " min"}
+                  </span>
+                </div>
+                <button type="button" className="btn primary small" onClick={() => handleResume(item)}>
+                  ▶ Retomar
+                </button>
+                <button type="button" className="btn small" aria-label="Descartar" onClick={() => void handleDiscard(item)}>
+                  ✕
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {pauseNotice && <p className="hint ok">{pauseNotice}</p>}
+
       <div className="form">
         <div className="client-row">
           {/* 18/11/2026: sin sugerencias ni nada precargado. Los clientes guardados
@@ -174,9 +267,14 @@ export function NuevoPedidoScreen({ onCreated }: { onCreated: () => void }) {
       <ProductPicker lines={lines} onChange={setLines} />
       <textarea className="note-input" placeholder="Nota para cocina" value={note} onChange={(event) => setNote(event.target.value)} />
       {error && <p className="error">{error}</p>}
-      <button type="button" className="btn primary wide" onClick={() => void submit()} disabled={saving}>
-        {saving ? "Guardando…" : "Ingresar pedido"}
-      </button>
+      <div className="order-actions">
+        <button type="button" className="btn pause-btn" onClick={handlePause} disabled={saving || !hasDraft}>
+          ⏸ En pausa
+        </button>
+        <button type="button" className="btn primary wide" onClick={() => void submit()} disabled={saving}>
+          {saving ? "Guardando…" : "Ingresar pedido"}
+        </button>
+      </div>
 
       {/* El pedido ya esta guardado: se elige 1 o 2 tickets y se imprime (19/11/2026). */}
       {askRegister && (

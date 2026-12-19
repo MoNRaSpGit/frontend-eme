@@ -1,3 +1,4 @@
+import { usePausedOrders } from "./eme.paused";
 import { useState } from "react";
 import { IncomingOrders } from "./components/IncomingOrderModal";
 import { CuentaCorrienteScreen } from "./screens/CuentaCorrienteScreen";
@@ -38,6 +39,8 @@ export function CajaPage({ onLogout }: { onLogout?: () => void }) {
     trackActivity("seccion", "Abrió " + (TABS.find((item) => item.id === next)?.label ?? next));
   }
 
+  // Pedidos en pausa (19/12/2026): se ven en el menu aunque este en otra pestaña.
+  const paused = usePausedOrders();
   const incoming = orders.filter((order) => order.status === "por_aceptar");
 
   return (
@@ -82,6 +85,7 @@ export function CajaPage({ onLogout }: { onLogout?: () => void }) {
               <span className="side-icon">{item.icon}</span>
               <span className="side-label">{item.label}</span>
               {item.id === "pedidos" && incoming.length > 0 && <span className="dot">{incoming.length}</span>}
+              {item.id === "nuevo" && paused.length > 0 && <span className="dot dot-paused">⏸ {paused.length}</span>}
             </button>
           ))}
         </nav>
