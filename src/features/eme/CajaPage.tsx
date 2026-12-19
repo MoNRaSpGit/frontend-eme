@@ -13,7 +13,7 @@ import { SyncBadge } from "./components/SyncBadge";
 import { PrinterSettings } from "./components/PrinterSettings";
 import { trackActivity } from "../../shared/state/activityLog";
 import { useEme } from "./eme.store";
-import { ACCOUNTS_ENABLED } from "./eme.features";
+import { ACCOUNTS_ENABLED, STOCK_ENABLED } from "./eme.features";
 
 type Tab = "pedidos" | "nuevo" | "deliveries" | "cuenta" | "productos" | "stock" | "mes";
 
@@ -27,7 +27,8 @@ const ALL_TABS: { id: Tab; icon: string; label: string }[] = [
   { id: "mes", icon: "📈", label: "Mes" }
 ];
 // Cuenta corriente oculta mientras ACCOUNTS_ENABLED sea false (ver eme.features.ts).
-const TABS = ALL_TABS.filter((item) => item.id !== "cuenta" || ACCOUNTS_ENABLED);
+// Stock oculto mientras STOCK_ENABLED sea false.
+const TABS = ALL_TABS.filter((item) => (item.id !== "cuenta" || ACCOUNTS_ENABLED) && (item.id !== "stock" || STOCK_ENABLED));
 
 // Rol "Caja / Mostrador": ve todo, como administrador.
 export function CajaPage({ onLogout }: { onLogout?: () => void }) {
@@ -77,7 +78,7 @@ export function CajaPage({ onLogout }: { onLogout?: () => void }) {
           {tab === "nuevo" && <NuevoPedidoScreen onCreated={() => setTab("pedidos")} />}
           {ACCOUNTS_ENABLED && tab === "cuenta" && <CuentaCorrienteScreen />}
           {tab === "productos" && <ProductosScreen />}
-          {tab === "stock" && <StockScreen />}
+          {STOCK_ENABLED && tab === "stock" && <StockScreen />}
           {tab === "mes" && <MesScreen />}
         </div>
         <nav className="sidebar">
