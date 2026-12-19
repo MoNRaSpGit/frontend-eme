@@ -1,4 +1,5 @@
-import { usePausedOrders } from "./eme.paused";
+import { requestResume, usePausedOrders } from "./eme.paused";
+import { PausedOrdersPopup } from "./components/PausedOrdersPopup";
 import { useState } from "react";
 import { IncomingOrders } from "./components/IncomingOrderModal";
 import { CuentaCorrienteScreen } from "./screens/CuentaCorrienteScreen";
@@ -92,6 +93,13 @@ export function CajaPage({ onLogout }: { onLogout?: () => void }) {
       </div>
 
       <IncomingOrders orders={incoming} />
+      {/* Pedidos en pausa (19/12/2026): aviso flotante en cualquier pestaña hasta retomarlos. */}
+      <PausedOrdersPopup
+        onResume={(id) => {
+          requestResume(id);
+          setTab("nuevo");
+        }}
+      />
       {showPrinter && <PrinterSettings onClose={() => setShowPrinter(false)} />}
     </div>
   );

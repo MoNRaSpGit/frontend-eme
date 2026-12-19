@@ -85,3 +85,28 @@ function subscribe(listener: () => void) {
 export function usePausedOrders(): PausedOrder[] {
   return useSyncExternalStore(subscribe, current);
 }
+
+// Retomar desde el aviso flotante (19/12/2026): el aviso vive fuera de Nuevo pedido; pide retomar y
+// Nuevo pedido (al abrirse) carga ese pedido. Un solo pedido pendiente de retomar a la vez.
+let resumeRequest: string | null = null;
+const resumeListeners = new Set<() => void>();
+
+export function requestResume(id: string) {
+  resumeRequest = id;
+  resumeListeners.forEach((listener) => listener());
+}
+
+export function clearResumeRequest() {
+  resumeRequest = null;
+  resumeListeners.forEach((listener) => listener());
+}
+
+export function useResumeRequest(): string | null {
+  return useSyncExternalStore(
+    (listener) => {
+      resumeListeners.add(listener);
+      return () => resumeListeners.delete(listener);
+    },
+    () => resumeRequest
+  );
+}

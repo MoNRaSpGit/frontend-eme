@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ProductPicker } from "../components/ProductPicker";
 import { PrintModal } from "../components/PrintModal";
 import { createOrder, startRegister, useEme } from "../eme.store";
@@ -6,8 +6,8 @@ import { ACCOUNTS_ENABLED } from "../eme.features";
 import type { Order, OrderLine, Payment } from "../eme.types";
 import { CARD_SURCHARGE, discountLine, SHIPPING_OPTIONS, SHIPPING_PRODUCT_ID, surchargeLine, type CardType } from "../eme.menu";
 import { getDefaultCopies, setDefaultCopies, type Copies } from "../eme.print";
-import { discardPausedOrder, pauseOrder, takePausedOrder, usePausedOrders, type PausedOrder } from "../eme.paused";
-import { askConfirm, showNotice } from "../../../shared/state/dialog";
+import { clearResumeRequest, pauseOrder, takePausedOrder, useResumeRequest } from "../eme.paused";
+import { showNotice } from "../../../shared/state/dialog";
 
 // La caja ingresa el pedido que llega por WhatsApp o en el mostrador.
 export function NuevoPedidoScreen({ onCreated }: { onCreated: () => void }) {
@@ -29,8 +29,9 @@ export function NuevoPedidoScreen({ onCreated }: { onCreated: () => void }) {
   const [created, setCreated] = useState<Order | null>(null);
 
   const [saving, setSaving] = useState(false);
-  const paused = usePausedOrders();
   const [pauseNotice, setPauseNotice] = useState("");
+  // Retomar (19/12/2026): lo pide el aviso flotante (PausedOrdersPopup) desde cualquier pestaña.
+  const resumeId = useResumeRequest();
 
   // ---- Pedidos en pausa (19/12/2026) ----
   const hasDraft = lines.length > 0 || Boolean(clientName.trim() || phone.trim() || address.trim() || note.trim());
@@ -69,9 +70,9 @@ export function NuevoPedidoScreen({ onCreated }: { onCreated: () => void }) {
   }
 
   // Retomar: si habia otro pedido a medio armar, ese pasa a la pausa (se intercambian).
-  function handleResume(item: PausedOrder) {
+  function handleResume(id: string) {
     if (hasDraft && !pauseCurrent()) return;
-    const draft = takePausedOrder(item.id);
+    const draft = takePausedOrder(id);
     if (!draft) return;
     setClientName(draft.clientName);
     setPhone(draft.phone);
@@ -87,10 +88,12 @@ export function NuevoPedidoScreen({ onCreated }: { onCreated: () => void }) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  async function handleDiscard(item: PausedOrder) {
-    if (!(await askConfirm(`¿Descartar el pedido en pausa de ${item.clientName.trim() || "sin nombre"}? No se guarda en ningún lado.`, { confirmLabel: "Sí, descartar", cancelLabel: "No" }))) return;
-    discardPausedOrder(item.id);
-  }
+  useEffect(() => {
+    if (!resumeId) return;
+    clearResumeRequest();
+    handleResume(resumeId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resumeId]);
 
   // Caja sin iniciar (20/11/2026): al ingresar el pedido se pide el monto de la
   // caja inicial; "Seguir sin caja" la deja en $0. Despues sigue el pedido.
@@ -178,33 +181,6 @@ export function NuevoPedidoScreen({ onCreated }: { onCreated: () => void }) {
     <section className="new-order">
       <h2>Nuevo pedido</h2>
 
-      {/* Pedidos en pausa (19/12/2026): quedan arriba, a mano, para retomarlos. */}
-      {paused.length > 0 && (
-        <div className="paused-orders">
-          <p className="paused-title">⏸ En pausa ({paused.length})</p>
-          {paused.map((item, index) => {
-            const total = item.lines.reduce((sum, line) => sum + line.price * line.qty, 0);
-            const units = item.lines.reduce((sum, line) => sum + line.qty, 0);
-            const minutes = Math.max(0, Math.round((Date.now() - item.at) / 60000));
-            return (
-              <div key={item.id} className="paused-item">
-                <div className="paused-info">
-                  <b>{item.clientName.trim() || "Pedido " + (index + 1)}</b>
-                  <span className="hint">
-                    {units} {units === 1 ? "producto" : "productos"} · $ {Math.round(total).toLocaleString("es-UY")} · hace {minutes < 1 ? "un momento" : minutes + " min"}
-                  </span>
-                </div>
-                <button type="button" className="btn primary small" onClick={() => handleResume(item)}>
-                  ▶ Retomar
-                </button>
-                <button type="button" className="btn small" aria-label="Descartar" onClick={() => void handleDiscard(item)}>
-                  ✕
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      )}
       {pauseNotice && <p className="hint ok">{pauseNotice}</p>}
 
       <div className="form">
